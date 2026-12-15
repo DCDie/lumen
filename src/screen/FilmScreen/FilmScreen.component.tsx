@@ -624,7 +624,7 @@ export function FilmScreenComponent({
           },
           imageAnimatedStyle,
         ] }
-        blurRadius={ 5 }
+        blurRadius={ 2 }
       />
     );
   };

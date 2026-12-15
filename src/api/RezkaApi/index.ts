@@ -57,6 +57,10 @@ const REZKA_PROFILE = 'rezkaProfile';
 
 /** How long a provider gets to answer before it is called invalid. */
 const VALIDATE_URL_TIMEOUT_MS = 10000;
+const REQUEST_CACHE_TTL_MS = 60_000;
+const warmedHosts = new Set<string>();
+const inflightRequests = new Map<string, Promise<string>>();
+const cachedRequests = new Map<string, { ts: number; value: string }>();
 
 /** The shared service contract plus the internals only Rezka itself uses */
 type RezkaApiInterface = ApiInterface & {
@@ -193,22 +197,137 @@ const RezkaApi: RezkaApiInterface = {
     return headers;
   },
 
+  getHeadersFor(provider) {
+    const { hostname } = new URL(provider);
+
+    const headers: Record<string, string> = {
+      'User-Agent': getClearanceUserAgent(hostname) ?? this.getConfig('userAgentNew'),
+    };
+
+    // The Android-app headers belong to the official mirror only; sending them to the
+    // other rezka mirrors gets the request flagged.
+    if (this.getConfig('officialMode') && provider === this.officialMirror) {
+      headers['X-Hdrezka-Android-App'] = '1';
+      headers['X-Hdrezka-Android-App-Version'] = '2.2.1';
+    }
+
+    return headers;
+  },
+
   async getRequest(query, variables = {}) {
-    return executeGet(
-      query,
+    // The home screen fires the same page repeatedly (slider, tabs and rows all ask for
+    // /new/page/1/) -- on a weak box that burst is what gets the provider to answer 503
+    // and then block the IP. One in-flight promise per key, plus a short TTL for the
+    // sequential repeats, turns that burst into a single fetch. On failure the request
+    // rotates to the next rezka mirror instead of showing an error page.
+    // hdrezka.tv goes first among the fallbacks: it answered the movie page with a
+    // plain 200, while rezka.ag / rezka-ua.net demanded a Cloudflare solve (~20s each
+    // on this box) before answering 403 anyway. Fewer challenges, fewer hits.
+    const candidates = [
       this.getProvider(),
-      this.getHeaders(),
-      variables
-    );
+      'http://hdrezka.tv',
+      ...this.defaultProviders.filter((p) => p !== this.getProvider() && p !== 'http://hdrezka.tv'),
+    ];
+    let lastError: unknown = null;
+
+    for (const provider of candidates) {
+      const key = `${provider}|${query}|${JSON.stringify(variables)}`;
+      const existing = inflightRequests.get(key);
+      if (existing) return existing;
+      const cached = cachedRequests.get(key);
+      if (cached && Date.now() - cached.ts < REQUEST_CACHE_TTL_MS) {
+        console.log(`LumenPerf CACHE-HIT ${provider}${query}`);
+        return cached.value;
+      }
+
+      const t0 = Date.now();
+      const promise = executeGet(query, provider, this.getHeadersFor(provider), variables)
+        .then((result) => {
+          console.log(`LumenPerf GET ${provider}${query} vars=${JSON.stringify(variables).slice(0, 60)} took=${Date.now() - t0}ms size=${result.length}`);
+          cachedRequests.set(key, { ts: Date.now(), value: result });
+
+          // Warm the next mirror's Cloudflare clearance in the background: the solve
+          // takes ~20s in a WebView, and paying it on the critical path of a movie open
+          // is the single biggest latency left. Once per host per session.
+          const nextProvider = candidates[candidates.indexOf(provider) + 1];
+          if (nextProvider && !warmedHosts.has(nextProvider)) {
+            warmedHosts.add(nextProvider);
+            executeGet('/', nextProvider, this.getHeadersFor(nextProvider), {}).catch(() => {});
+          }
+
+          return result;
+        })
+        .catch((error) => {
+          console.log(`LumenPerf GET ${provider}${query} FAILED took=${Date.now() - t0}ms err=${String(error).slice(0, 80)}`);
+          throw error;
+        })
+        .finally(() => {
+          inflightRequests.delete(key);
+        });
+      inflightRequests.set(key, promise);
+
+      try {
+        return await promise;
+      } catch (error) {
+        lastError = error;
+        console.log(`LumenPerf ROTATE ${provider} -> next provider`);
+      }
+    }
+
+    throw lastError;
   },
 
   async postRequest(query, variables = {} ) {
-    return executePostFormData(
-      `${query}/?t=${Date.now()}`,
+    // Same rotation + dedupe as getRequest. The ?t= cache-buster makes every URL
+    // unique, so dedupe on the stable key instead -- the slider was being fetched
+    // three times per home load purely because of that timestamp.
+    const candidates = [
       this.getProvider(),
-      this.getHeaders(),
-      variables
-    );
+      'http://hdrezka.tv',
+      ...this.defaultProviders.filter((p) => p !== this.getProvider() && p !== 'http://hdrezka.tv'),
+    ];
+    let lastError: unknown = null;
+
+    for (const provider of candidates) {
+      const key = `POST|${provider}|${query}|${JSON.stringify(variables)}`;
+      const existing = inflightRequests.get(key);
+      if (existing) return existing;
+      const cached = cachedRequests.get(key);
+      if (cached && Date.now() - cached.ts < REQUEST_CACHE_TTL_MS) {
+        console.log(`LumenPerf CACHE-HIT POST ${provider}${query}`);
+        return cached.value;
+      }
+
+      const t0 = Date.now();
+      const promise = executePostFormData(
+        `${query}/?t=${Date.now()}`,
+        provider,
+        this.getHeadersFor(provider),
+        variables
+      )
+        .then((result) => {
+          console.log(`LumenPerf POST ${provider}${query} vars=${JSON.stringify(variables).slice(0, 60)} took=${Date.now() - t0}ms size=${result.length}`);
+          cachedRequests.set(key, { ts: Date.now(), value: result });
+          return result;
+        })
+        .catch((error) => {
+          console.log(`LumenPerf POST ${provider}${query} FAILED took=${Date.now() - t0}ms err=${String(error).slice(0, 80)}`);
+          throw error;
+        })
+        .finally(() => {
+          inflightRequests.delete(key);
+        });
+      inflightRequests.set(key, promise);
+
+      try {
+        return await promise;
+      } catch (error) {
+        lastError = error;
+        console.log(`LumenPerf ROTATE POST ${provider} -> next provider`);
+      }
+    }
+
+    throw lastError;
   },
 
   async fetchPage(query, variables = {}) {
@@ -826,11 +945,13 @@ const RezkaApi: RezkaApiInterface = {
   },
 
   async getFilm(link) {
+    const t0 = Date.now();
     // the raw response is kept around: the player payload is only reachable by
     // string search (see below), and re-serializing the parsed tree to get it
     // back would rebuild the whole document for nothing
     const res = await this.getRequest(link, {});
     const root = this.parseContent(res);
+    console.log(`LumenPerf FILM ${link} total=${Date.now() - t0}ms`);
 
     // base data
     const id = root.querySelector('#user-favorites-holder')?.attributes['data-post_id'] ?? '';
@@ -1621,7 +1742,9 @@ const RezkaApi: RezkaApiInterface = {
   /** Utils */
 
   parseContent(content) {
+    const t0 = Date.now();
     const page = parseHtml(content);
+    console.log(`LumenPerf PARSE size=${content.length} took=${Date.now() - t0}ms`);
 
     const error = page.querySelector('.error-code');
 

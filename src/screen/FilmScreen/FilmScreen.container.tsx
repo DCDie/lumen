@@ -27,8 +27,16 @@ import { FilmVideoInterface } from 'Type/FilmVideo.interface';
 import { FilmVoiceInterface } from 'Type/FilmVoice.interface';
 import { ScheduleItemInterface } from 'Type/ScheduleItem.interface';
 import {
-  getDownloadErrorMessage, getDownloadsDir, getUrlExtension, normalizeName, TaskIdStorage, uuid,
+  findDownloadedVideo,
+  getDownloadErrorMessage,
+  getDownloadsDir,
+  getUrlExtension,
+  hasDownloadedVideo,
+  normalizeName,
+  TaskIdStorage,
+  uuid,
 } from 'Util/Download';
+import { findDownloadedFilm, loadDownloadedFilms } from 'Util/Download/library';
 import {
   applyLocalScheduleMarks,
   getLocalBookmarksForFilm,
@@ -66,6 +74,7 @@ export function FilmScreenContainer({ route }: FilmScreenContainerProps) {
   const bookmarksOverlayRef = useRef<ThemedOverlayRef>(null);
   const descriptionOverlayRef = useRef<ThemedOverlayRef>(null);
   const playerVideoDownloaderOverlayRef = useRef<PlayerVideoSelectorRef>(null);
+  const downloadedVideoSelectorOverlayRef = useRef<PlayerVideoSelectorRef>(null);
   const ratingOverlayRef = useRef<ThemedOverlayRef>(null);
 
   // fallback to deep link url
@@ -154,7 +163,9 @@ export function FilmScreenContainer({ route }: FilmScreenContainerProps) {
     queryKey: filmQueryKey,
     enabled: !!link,
     queryFn: async () => {
+      const filmT0 = Date.now();
       const loadedFilm = await currentService.getFilm(link);
+      console.log(`LumenPerf FILM_SCREEN_QUERY link=${link} took=${Date.now() - filmT0}ms`);
 
       if (isLocalLibrary && loadedFilm) {
         applyLocalScheduleMarks(loadedFilm);
@@ -168,6 +179,18 @@ export function FilmScreenContainer({ route }: FilmScreenContainerProps) {
       return loadedFilm;
     },
   });
+
+  const { data: downloadedFilms = [] } = useQuery({
+    queryKey: queryKeys.downloads(downloadsPath),
+    queryFn: () => loadDownloadedFilms(downloadsPath),
+  });
+
+  // the part of this film already on disk, played from there instead of the site
+  const downloadedFilm = useMemo(() => {
+    const downloaded = film ? findDownloadedFilm(downloadedFilms, film.id) : null;
+
+    return downloaded && hasDownloadedVideo(downloaded) ? downloaded.film as FilmInterface : null;
+  }, [film, downloadedFilms]);
 
   // updates the cached film in place so mutation handlers stay the single source of truth
   const updateFilm = useCallback(
@@ -200,6 +223,25 @@ export function FilmScreenContainer({ route }: FilmScreenContainerProps) {
     navigate(PLAYER_SCREEN);
 
     playerVideoSelectorOverlayRef.current?.close();
+  };
+
+  const handleDownloadedVideoSelect = (video: FilmVideoInterface, voice: FilmVoiceInterface, quality?: string) => {
+    RouterStore.pushData(PLAYER_SCREEN, {
+      video,
+      film: downloadedFilm,
+      voice,
+      isOffline: true,
+      quality,
+    });
+
+    navigate(PLAYER_SCREEN);
+
+    downloadedVideoSelectorOverlayRef.current?.close();
+    playerVideoSelectorOverlayRef.current?.close();
+  };
+
+  const openDownloaded = () => {
+    downloadedVideoSelectorOverlayRef.current?.open();
   };
 
   const openVideoDownloader = useCallback(async () => {
@@ -483,12 +525,16 @@ export function FilmScreenContainer({ route }: FilmScreenContainerProps) {
           groupName: title,
         },
       })
+        .begin(({ expectedBytes }) => {
+          TaskIdStorage.setExpectedBytes(destination, expectedBytes);
+        })
         .done(() => {
           // The downloads screen clears this too, but only for a task it is
           // rendering -- a film downloaded without ever opening that screen would
           // otherwise stay flagged as half written forever.
           TaskIdStorage.setComplete(destination);
           completeHandler(task.id);
+          queryClient.invalidateQueries({ queryKey: queryKeys.downloads(downloadsPath) });
         })
         .error(({ error, errorCode }) => {
           NotificationStore.displayError(getDownloadErrorMessage(error, errorCode));
@@ -604,6 +650,17 @@ export function FilmScreenContainer({ route }: FilmScreenContainerProps) {
 
       const updatedVoice = { ...voice };
 
+      const downloaded = findDownloadedVideo(
+        downloadedFilm,
+        voice.id,
+        film.hasSeasons ? lastSeasonId : undefined,
+        film.hasSeasons ? lastEpisodeId : undefined
+      );
+
+      if (downloaded) {
+        return { ...downloaded, isDownloaded: true };
+      }
+
       if (!film.hasSeasons) {
         // for movies, fetch the video for the voice
         return { video: await currentService.getFilmStreamsByVoice(film, voice), voice: updatedVoice };
@@ -632,6 +689,12 @@ export function FilmScreenContainer({ route }: FilmScreenContainerProps) {
 
       if (!video) {
         NotificationStore.displayMessage(t('No video available'));
+
+        return;
+      }
+
+      if ('isDownloaded' in result) {
+        handleDownloadedVideoSelect(video, voice);
 
         return;
       }
@@ -715,6 +778,8 @@ export function FilmScreenContainer({ route }: FilmScreenContainerProps) {
     bookmarksOverlayRef,
     descriptionOverlayRef,
     playerVideoDownloaderOverlayRef,
+    downloadedVideoSelectorOverlayRef,
+    downloadedFilm,
     isDeepLink,
     ratingOverlayRef,
     isContinueWatchingLoading,
@@ -730,6 +795,8 @@ export function FilmScreenContainer({ route }: FilmScreenContainerProps) {
     handleShare,
     openBookmarks,
     openVideoDownloader,
+    openDownloaded,
+    handleDownloadedVideoSelect,
     handleDownloadSelect,
     openTrailerOverlay,
     handleRatingSelect,

@@ -83,8 +83,8 @@ export type DeviceConfigType = {
 }
 
 export const defaultConfig: DeviceConfigType = {
-  isConfigured: false,
-  isTV: false,
+  isConfigured: true,
+  isTV: true,
   isFirestore: false,
   securedSettings: false,
   isLowMode: false,
