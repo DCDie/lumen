@@ -5,6 +5,7 @@ import { AppRegistry } from 'react-native';
 
 import { App } from './src/App';
 import { TV_CHANNELS_SYNC_TASK, tvChannelsSyncTask } from './src/util/TvChannels/backgroundTask';
+import { TV_PROGRAM_DETAILS_TASK, tvProgramDetailsTask } from './src/util/TvChannels/detailsTask';
 import { TV_SEARCH_QUERY_TASK, tvSearchQueryTask } from './src/util/TvSearch/backgroundTask';
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);
@@ -21,3 +22,6 @@ AppRegistry.registerHeadlessTask(TV_CHANNELS_SYNC_TASK, () => tvChannelsSyncTask
 // closed but was started *by* the search, so this registration is the first thing the
 // bundle does that the provider is waiting on.
 AppRegistry.registerHeadlessTask(TV_SEARCH_QUERY_TASK, () => tvSearchQueryTask);
+
+// Details of one card, asked for by the CinemaHome launcher when focus rests on it.
+AppRegistry.registerHeadlessTask(TV_PROGRAM_DETAILS_TASK, () => tvProgramDetailsTask);

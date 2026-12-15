@@ -11,9 +11,12 @@ export type PlayerVideoSelectorContainerProps = {
   voice?: FilmVoiceInterface;
   isDownloader?: boolean;
   isOffline?: boolean;
+  /** This film's downloaded part: its episodes are marked and played from disk */
+  downloadedFilm?: FilmInterface | null;
   onSelect: (video: FilmVideoInterface, voice: FilmVoiceInterface, quality?: string) => void;
   onClose?: () => void;
   onDownloadSelect?: (links: DownloadLinkInterface[]) => void;
+  onDownloadedSelect?: (video: FilmVideoInterface, voice: FilmVoiceInterface) => void;
 };
 
 export type PlayerVideoSelectorComponentProps = {
@@ -38,9 +41,11 @@ export type PlayerVideoSelectorComponentProps = {
   setSelectedSeasonId: (id: string) => void;
   handleSelectEpisode: (episodeId: string) => void;
   calculateProgressThreshold: (progress: number) => number;
+  isEpisodeDownloaded: (episodeId: string) => boolean;
   onOverlayOpen: () => void;
   onClose?: () => void;
   handleEpisodesDownload: () => void;
+  handleSeasonDownload: () => void;
   handleDownload: (quality: string) => void;
   handleQualitySelect: (quality: string) => void;
 };

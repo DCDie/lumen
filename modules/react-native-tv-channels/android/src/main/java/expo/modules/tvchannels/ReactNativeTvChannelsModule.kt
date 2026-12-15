@@ -235,6 +235,58 @@ class ReactNativeTvChannelsModule : Module() {
       }
     }
 
+    /**
+     * Adds [programs] after the ones the channel already has (the launcher asked for the
+     * next page of a row); ones already in it are skipped. Resolves to how many were added.
+     */
+    AsyncFunction("appendPrograms") { providerId: String, programs: List<TvProgramSpec>, promise: Promise ->
+      try {
+        val channel = if (isSupported()) readChannels().firstOrNull { it.providerId == providerId } else null
+
+        if (channel == null) {
+          promise.resolve(0)
+
+          return@AsyncFunction
+        }
+
+        val helper = PreviewChannelHelper(context)
+        val existing = readPrograms(channel.id)
+        val fresh = programs.filter { it.providerId !in existing }.distinctBy { it.providerId }
+
+        // synced programs weigh size..1; appended ones go below them, in order
+        fresh.forEachIndexed { index, spec ->
+          helper.publishPreviewProgram(buildProgram(channel.id, spec, weight = -(existing.size + index)))
+        }
+
+        promise.resolve(fresh.size)
+      } catch (e: Exception) {
+        promise.reject(ERROR_SYNC, "Failed to append programs: ${e.describe()}", e)
+      }
+    }
+
+    /** Ends the launcher's wait on [key] with [value] (see TvDetailsProvider). */
+    Function("publishResult") { key: String, value: String ->
+      TvDetailsLiveQuery.publish(key, value)
+    }
+
+    /**
+     * Stores [details] on every program opening [intentUri] and hands them to the
+     * launcher waiting in [TvDetailsProvider]. An empty [details] only ends the wait.
+     */
+    AsyncFunction("publishProgramDetails") { intentUri: String, details: String, longDescription: String?, promise: Promise ->
+      try {
+        if (details.isNotEmpty() && isSupported()) {
+          updateProgramDetails(intentUri, details, longDescription)
+        }
+      } catch (e: Exception) {
+        // the launcher still gets the details for the card in front of it
+      } finally {
+        TvDetailsLiveQuery.publish(intentUri, details)
+      }
+
+      promise.resolve(null)
+    }
+
     OnActivityResult { _, result ->
       if (result.requestCode == REQUEST_BROWSABLE_CODE) {
         browsablePromise?.resolve(result.resultCode == Activity.RESULT_OK)
@@ -420,6 +472,34 @@ class ReactNativeTvChannelsModule : Module() {
     return programs
   }
 
+  /** The provider only returns this app's own programs, so no selection is needed (or allowed). */
+  private fun updateProgramDetails(intentUri: String, details: String, longDescription: String?) {
+    val ids = mutableListOf<Long>()
+
+    context.contentResolver.query(
+      TvContractCompat.PreviewPrograms.CONTENT_URI,
+      arrayOf(BaseColumns._ID, PreviewProgramColumns.COLUMN_INTENT_URI),
+      null,
+      null,
+      null
+    )?.use { cursor ->
+      while (cursor.moveToNext()) {
+        if (cursor.getString(1) == intentUri) {
+          ids.add(cursor.getLong(0))
+        }
+      }
+    }
+
+    val values = android.content.ContentValues().apply {
+      put(TvContractCompat.PreviewPrograms.COLUMN_INTERNAL_PROVIDER_DATA, details.toByteArray(Charsets.UTF_8))
+      longDescription?.let { put(TvContractCompat.PreviewPrograms.COLUMN_LONG_DESCRIPTION, it) }
+    }
+
+    ids.forEach { id ->
+      context.contentResolver.update(TvContractCompat.buildPreviewProgramUri(id), values, null, null)
+    }
+  }
+
   private fun buildProgram(channelId: Long, spec: TvProgramSpec, weight: Int): PreviewProgram {
     val builder = PreviewProgram.Builder()
       .setChannelId(channelId)
@@ -434,6 +514,8 @@ class ReactNativeTvChannelsModule : Module() {
     spec.posterArtUri?.let { builder.setPosterArtUri(Uri.parse(it)) }
     spec.releaseDate?.let { builder.setReleaseDate(it) }
     spec.genre?.let { builder.setGenre(it) }
+    spec.longDescription?.let { builder.setLongDescription(it) }
+    spec.details?.let { builder.setInternalProviderData(it.toByteArray(Charsets.UTF_8)) }
 
     if (spec.live) {
       builder.setLive(true)

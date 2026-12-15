@@ -71,4 +71,11 @@ class TvProgramSpec : Record {
 
   @Field
   val live: Boolean = false
+
+  @Field
+  val longDescription: String? = null
+
+  /** Free-form JSON, stored as the program's INTERNAL_PROVIDER_DATA. */
+  @Field
+  val details: String? = null
 }

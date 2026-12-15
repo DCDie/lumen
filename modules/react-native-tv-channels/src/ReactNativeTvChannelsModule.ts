@@ -1,6 +1,6 @@
 import { NativeModule, requireNativeModule } from 'expo';
 
-import { TvChannelInfo, TvChannelSpec } from './ReactNativeTvChannels';
+import { TvChannelInfo, TvChannelSpec, TvProgramSpec } from './ReactNativeTvChannels';
 
 declare class ReactNativeTvChannelsModule extends NativeModule {
   isSupported(): boolean;
@@ -10,6 +10,9 @@ declare class ReactNativeTvChannelsModule extends NativeModule {
   requestChannelBrowsable(channelId: number): Promise<boolean>;
   scheduleBackgroundSync(intervalMinutes: number): Promise<boolean>;
   cancelBackgroundSync(): Promise<boolean>;
+  publishProgramDetails(intentUri: string, details: string, longDescription: string | null): Promise<void>;
+  appendPrograms(providerId: string, programs: TvProgramSpec[]): Promise<number>;
+  publishResult(key: string, value: string): void;
 }
 
 export default requireNativeModule<ReactNativeTvChannelsModule>('ReactNativeTvChannels');

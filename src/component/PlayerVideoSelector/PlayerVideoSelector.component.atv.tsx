@@ -10,6 +10,8 @@ import { ThemedSimpleList } from 'Component/ThemedSimpleList';
 import { useThemedStyles } from 'Hooks/useThemedStyles';
 import { t } from 'i18n/translate';
 import ArrowDownToLine from 'lucide-react-native/icons/arrow-down-to-line';
+import HardDriveDownload from 'lucide-react-native/icons/hard-drive-download';
+import ListVideo from 'lucide-react-native/icons/list-video';
 import { View } from 'react-native';
 import { EpisodeInterface, SeasonInterface } from 'Type/FilmVoice.interface';
 import { getVideoProgress } from 'Util/Player';
@@ -33,12 +35,14 @@ export function PlayerVideoSelectorComponent({
   film,
   savedTime,
   calculateProgressThreshold,
+  isEpisodeDownloaded,
   onOverlayOpen,
   voiceOverlayRef,
   onClose,
   isDownloader,
   episodesToDownload,
   handleEpisodesDownload,
+  handleSeasonDownload,
   qualityOverlayRef,
   streamQualities,
   handleDownload,
@@ -264,6 +268,7 @@ export function PlayerVideoSelectorComponent({
                   selected={ selectedEpisodeId === episodeId }
                   autofocus={ selectedEpisodeId === episodeId }
                   onPress={ () => handleSelectEpisode(episodeId) }
+                  IconComponent={ isEpisodeDownloaded(episodeId) ? HardDriveDownload : undefined }
                   style={ styles.button }
                   styleOverride={ isSelectedForDownload && styles.episodeDownloadSelected }
                   topAdditionalElement={
@@ -339,13 +344,21 @@ export function PlayerVideoSelectorComponent({
     }
 
     return (
-      <ThemedButton
-        title={ t('Download') }
-        onPress={ handleEpisodesDownload }
-        disabled={ !Object.values(episodesToDownload).filter((selected) => selected).length }
-        style={ styles.downloadBtn }
-        IconComponent={ ArrowDownToLine }
-      />
+      <View style={ styles.downloadActions }>
+        <ThemedButton
+          title={ t('Download season') }
+          onPress={ handleSeasonDownload }
+          style={ styles.downloadBtn }
+          IconComponent={ ListVideo }
+        />
+        <ThemedButton
+          title={ t('Download') }
+          onPress={ handleEpisodesDownload }
+          disabled={ !Object.values(episodesToDownload).filter((selected) => selected).length }
+          style={ styles.downloadBtn }
+          IconComponent={ ArrowDownToLine }
+        />
+      </View>
     );
   };
 

@@ -33,6 +33,9 @@ export interface DownloadFileInterface {
   // playback. Absent on entries written before this flag existed -- those are all
   // completed downloads, since a failure used to delete its file.
   isPartial?: boolean;
+  // Size the server announced when the download began; lets a scan recognise a file
+  // that finished while the app was not running.
+  bytesExpected?: number;
   task?: DownloadTask;
 }
 

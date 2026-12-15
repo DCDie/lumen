@@ -28,6 +28,7 @@ import BookmarkCheck from 'lucide-react-native/icons/bookmark-check';
 import Clapperboard from 'lucide-react-native/icons/clapperboard';
 import Clock from 'lucide-react-native/icons/clock';
 import Download from 'lucide-react-native/icons/download';
+import HardDriveDownload from 'lucide-react-native/icons/hard-drive-download';
 import MessageSquareText from 'lucide-react-native/icons/message-square-text';
 import Play from 'lucide-react-native/icons/play';
 import ShieldOff from 'lucide-react-native/icons/shield-off';
@@ -54,6 +55,8 @@ export function FilmScreenComponent({
   bookmarksOverlayRef,
   descriptionOverlayRef,
   playerVideoDownloaderOverlayRef,
+  downloadedVideoSelectorOverlayRef,
+  downloadedFilm,
   ratingOverlayRef,
   shouldDisplayContinueWatching,
   showVotesCount,
@@ -67,6 +70,8 @@ export function FilmScreenComponent({
   openBookmarks,
   handleUpdateScheduleWatch,
   openVideoDownloader,
+  openDownloaded,
+  handleDownloadedVideoSelect,
   handleDownloadSelect,
   openTrailerOverlay,
   openRatingOverlay,
@@ -150,6 +155,7 @@ export function FilmScreenComponent({
         >
           { shouldDisplayContinueWatching && renderAction(ArrowRight, t('Continue Watching'), continueWatching) }
           { renderPlayButton() }
+          { downloadedFilm && renderAction(HardDriveDownload, t('Downloaded'), openDownloaded) }
           { renderAction(MessageSquareText, t('Comments'), openComments) }
           { renderAction(Clapperboard, t('Trailer'), openTrailerOverlay) }
           { renderAction(isBookmarked(film) ? BookmarkCheck : Bookmark, t('Bookmark'), openBookmarks) }
@@ -388,7 +394,9 @@ export function FilmScreenComponent({
       <PlayerVideoSelector
         ref={ playerVideoSelectorOverlayRef }
         film={ film }
+        downloadedFilm={ downloadedFilm }
         onSelect={ handleVideoSelect }
+        onDownloadedSelect={ handleDownloadedVideoSelect }
       />
     );
   };
@@ -401,6 +409,21 @@ export function FilmScreenComponent({
         onSelect={ noopFn }
         onDownloadSelect={ handleDownloadSelect }
         isDownloader
+      />
+    );
+  };
+
+  const renderDownloadedVideoSelector = () => {
+    if (!downloadedFilm) {
+      return null;
+    }
+
+    return (
+      <PlayerVideoSelector
+        ref={ downloadedVideoSelectorOverlayRef }
+        film={ downloadedFilm }
+        onSelect={ handleDownloadedVideoSelect }
+        isOffline
       />
     );
   };
@@ -588,6 +611,7 @@ export function FilmScreenComponent({
       { renderCommentsOverlay() }
       { renderDescriptionOverlay() }
       { renderPlayerVideoDownloader() }
+      { renderDownloadedVideoSelector() }
       { renderRatingOverlay() }
     </>
   );

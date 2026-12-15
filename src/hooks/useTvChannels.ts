@@ -4,7 +4,12 @@ import { useServiceContext } from 'Context/ServiceContext';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { runAfterStartup } from 'Util/Startup';
-import { removeTvChannels, setTvChannelsBackgroundSync, syncTvChannels } from 'Util/TvChannels';
+import {
+  removeTvChannels,
+  setTvChannelsBackgroundSync,
+  syncContinueChannel,
+  syncTvChannels,
+} from 'Util/TvChannels';
 
 /**
  * Keeps the Android TV recommendations channels in step with the home screen tabs.
@@ -60,9 +65,19 @@ export const useTvChannels = (isEnabled: boolean) => {
     // a TV that is the only "app start" the user ever performs after the first one
     const subscription = AppState.addEventListener('focus', sync);
 
+    // Leaving the app is when "continue watching" changes: an episode was just watched.
+    // Only that row is refreshed, so this stays a single page request.
+    const syncContinue = (state: string) => {
+      if (state === 'background' && !isSyncingRef.current) {
+        syncContinueChannel(currentService);
+      }
+    };
+    const continueSubscription = AppState.addEventListener('change', syncContinue);
+
     return () => {
       cancelStartupSync?.();
       subscription.remove();
+      continueSubscription.remove();
     };
   }, [canSync, isInternetAvailable, currentService]);
 

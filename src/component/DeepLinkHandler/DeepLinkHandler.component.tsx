@@ -1,8 +1,10 @@
+import { StackActions } from '@react-navigation/native';
 import { parseDeepLink } from 'Api/linking';
 import * as Linking from 'expo-linking';
+import { TABS_SCREEN } from 'Navigation/navigationRoutes';
 import { useEffect } from 'react';
 import { openLinkInBrowser } from 'Util/Link';
-import { push } from 'Util/Navigation';
+import { navigationRef, push } from 'Util/Navigation';
 
 /**
  * Listens for incoming deep links (both cold start and while running) and
@@ -28,6 +30,15 @@ export const DeepLinkHandler = () => {
         openLinkInBrowser(target.url);
 
         return;
+      }
+
+      // Film pages live in the tab stacks, while the player sits above the tabs in the
+      // root stack - pushed from there the film lands under the player, which stays on
+      // screen. Close whatever covers the tabs first.
+      const root = navigationRef.isReady() ? navigationRef.getRootState() : undefined;
+
+      if (root && root.routes[root.index]?.name !== TABS_SCREEN) {
+        navigationRef.dispatch({ ...StackActions.popToTop(), target: root.key });
       }
 
       push(target.screen, target.params);

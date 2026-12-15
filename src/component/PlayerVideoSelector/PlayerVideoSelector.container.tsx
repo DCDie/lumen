@@ -12,6 +12,7 @@ import NotificationStore from 'Store/Notification.store';
 import { DownloadLinkInterface } from 'Type/DownloadLink.interface';
 import { FilmVideoInterface } from 'Type/FilmVideo.interface';
 import { EpisodeInterface, FilmVoiceInterface, SeasonInterface } from 'Type/FilmVoice.interface';
+import { findDownloadedVideo } from 'Util/Download';
 import { getFirestoreSavedTime, getSavedTime, setSavedTime as setSavedTimeStorage } from 'Util/Player';
 import { combineSavedTime } from 'Util/Player/savedTimeUtil';
 
@@ -32,9 +33,11 @@ export const PlayerVideoSelectorContainer = forwardRef<PlayerVideoSelectorRef, P
       voice: voiceInput,
       isDownloader,
       isOffline,
+      downloadedFilm,
       onSelect,
       onClose,
       onDownloadSelect,
+      onDownloadedSelect,
     },
     ref
   ) => {
@@ -76,6 +79,31 @@ export const PlayerVideoSelectorContainer = forwardRef<PlayerVideoSelectorRef, P
 
     const isMountedRef = useRef(false);
 
+    /** Plays the copy on disk instead of the stream, when there is one; true if it did */
+    const playDownloaded = (voice: FilmVoiceInterface, seasonId?: string, episodeId?: string): boolean => {
+      const downloaded = !isDownloader && !isOffline && onDownloadedSelect
+        ? findDownloadedVideo(downloadedFilm, voice.id, seasonId, episodeId)
+        : null;
+
+      if (!downloaded) {
+        return false;
+      }
+
+      if (isSignedIn && !isLocalLibrary) {
+        currentService.saveWatch(film, downloaded.voice)
+          .catch((error) => {
+            NotificationStore.displayError(error as Error);
+          });
+      }
+
+      onDownloadedSelect?.(downloaded.video, downloaded.voice);
+
+      return true;
+    };
+
+    const isEpisodeDownloaded = (episodeId: string): boolean => !isDownloader && !isOffline
+      && !!findDownloadedVideo(downloadedFilm, selectedVoice.id, selectedSeasonId, episodeId);
+
     useImperativeHandle(ref, () => ({
       open: () => {
         const { hasVoices, hasSeasons } = film;
@@ -87,6 +115,11 @@ export const PlayerVideoSelectorContainer = forwardRef<PlayerVideoSelectorRef, P
         }
 
         const voice = voices[0];
+
+        if (playDownloaded(voice)) {
+          return;
+        }
+
         const { video } = voice;
 
         if (!video) {
@@ -293,7 +326,10 @@ export const PlayerVideoSelectorContainer = forwardRef<PlayerVideoSelectorRef, P
 
       if (!hasSeasons) {
         setSelectedVoice(voice);
-        loadVoiceVideo(voice);
+
+        if (!playDownloaded(voice)) {
+          loadVoiceVideo(voice);
+        }
 
         return;
       }
@@ -319,6 +355,10 @@ export const PlayerVideoSelectorContainer = forwardRef<PlayerVideoSelectorRef, P
       }
 
       setSelectedEpisodeId(episodeId);
+
+      if (playDownloaded(selectedVoice, selectedSeasonId ?? '1', episodeId)) {
+        return;
+      }
 
       loadEpisodeVideo({
         voice: selectedVoice,
@@ -410,6 +450,22 @@ export const PlayerVideoSelectorContainer = forwardRef<PlayerVideoSelectorRef, P
       }
 
       loadEpisodesToDownload(selectedEpisodes);
+    };
+
+    /** Every episode of the season on screen, then straight to the quality pick */
+    const handleSeasonDownload = () => {
+      const keys = getEpisodes().map(({ episodeId }) => formatDownloadKey(selectedSeasonId, episodeId));
+
+      if (!keys.length) {
+        NotificationStore.displayMessage(t('No episodes selected'));
+
+        return;
+      }
+
+      setEpisodesToDownload(Object.fromEntries(keys.map((key) => [key, true])));
+      downloadVideosRef.current = {};
+      downloadVoicesRef.current = {};
+      loadEpisodesToDownload(keys);
     };
 
     const handleDownload = async (quality: string) => {
@@ -521,9 +577,11 @@ export const PlayerVideoSelectorContainer = forwardRef<PlayerVideoSelectorRef, P
       setSelectedSeasonId,
       handleSelectEpisode,
       calculateProgressThreshold,
+      isEpisodeDownloaded,
       onOverlayOpen,
       onClose,
       handleEpisodesDownload,
+      handleSeasonDownload,
       handleDownload,
       handleQualitySelect,
     };

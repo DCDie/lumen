@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 
-import { isAnubisChallenge, parseChallenge, solvePow } from 'Util/Anubis/challenge';
+import { clearanceCookies, isAnubisChallenge, parseChallenge, solvePow } from 'Util/Anubis/challenge';
 
 const challengeData = {
   challenge: {
@@ -74,4 +74,14 @@ test('solvePow returns the smallest satisfying nonce', () => {
       `nonce ${n} already satisfies but was skipped`
     );
   }
+});
+
+test('clearance cookies are picked out of a Cookie header, order-independent', () => {
+  const sent = 'dle_user_id=1; techaro.lol-anubis-auth-d82da6a5=jwt1; techaro.lol-anubis-cookie-verification=abc';
+  const now = 'techaro.lol-anubis-cookie-verification=xyz; techaro.lol-anubis-auth-d82da6a5=jwt1; dle_user_id=1';
+
+  assert.equal(clearanceCookies(sent), 'techaro.lol-anubis-auth-d82da6a5=jwt1');
+  assert.equal(clearanceCookies(sent), clearanceCookies(now));
+  assert.notEqual(clearanceCookies(sent), clearanceCookies('techaro.lol-anubis-auth-d82da6a5=jwt2'));
+  assert.equal(clearanceCookies('dle_user_id=1'), '');
 });

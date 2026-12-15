@@ -26,10 +26,11 @@ export const BOOKMARKS_TAB = `${BOOKMARKS_SCREEN}-tab`;
 export const RECENT_TAB = `${RECENT_SCREEN}-tab`;
 export const NOTIFICATIONS_TAB = `${NOTIFICATIONS_SCREEN}-tab`;
 export const MY_COMMENTS_TAB = `${MY_COMMENTS_SCREEN}-tab`;
+export const DOWNLOADS_TAB = `${DOWNLOADS_SCREEN}-tab`;
 
 /**
 * This is a list of all the screen names that will exit the app if the back button
 * is pressed while in that screen. Only affects Android.
 */
 export const exitRoutesMobile = [HOME_SCREEN, SEARCH_SCREEN, BOOKMARKS_SCREEN, RECENT_SCREEN, ACCOUNT_SCREEN, ERROR_SCREEN];
-export const exitRoutesTV = [ACCOUNT_SCREEN, NOTIFICATIONS_SCREEN, HOME_SCREEN, RECENT_SCREEN, BOOKMARKS_SCREEN, SEARCH_SCREEN, SETTINGS_SCREEN, ERROR_SCREEN];
+export const exitRoutesTV = [ACCOUNT_SCREEN, NOTIFICATIONS_SCREEN, HOME_SCREEN, RECENT_SCREEN, BOOKMARKS_SCREEN, SEARCH_SCREEN, DOWNLOADS_TAB, SETTINGS_SCREEN, ERROR_SCREEN];

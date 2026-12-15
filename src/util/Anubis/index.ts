@@ -3,7 +3,7 @@ import { buildCookies, cookiesManager, isCookieExpired, setCookies } from 'Util/
 import { headerValue } from 'Util/Misc';
 import { getUrlOrigin } from 'Util/Url';
 
-import { parseChallenge, solvePow } from './challenge';
+import { clearanceCookies, parseChallenge, solvePow } from './challenge';
 
 export { isAnubisChallenge } from './challenge';
 
@@ -55,7 +55,25 @@ const inFlight = new Map<string, Promise<boolean>>();
  * (`cookiesManager`), which already persists to MMKV, so it is replayed with no
  * extra persistence code.
  */
-export async function solveAnubis(originalUrl: string, bodyText: string, headers?: HeadersInit): Promise<boolean> {
+/** Forgets the host's clearance, keeping every other cookie (the site login among them). */
+function dropClearanceCookies(hostname: string): void {
+  const jar = cookiesManager.get(hostname) || {};
+
+  cookiesManager.set(
+    hostname,
+    Object.fromEntries(Object.entries(jar).filter(([name]) => !name.includes('anubis')))
+  );
+}
+
+/**
+ * @param sentCookies the Cookie header the challenged request went out with
+ */
+export async function solveAnubis(
+  originalUrl: string,
+  bodyText: string,
+  headers?: HeadersInit,
+  sentCookies = ''
+): Promise<boolean> {
   let url: URL;
 
   try {
@@ -67,9 +85,16 @@ export async function solveAnubis(originalUrl: string, bodyText: string, headers
   const origin = getUrlOrigin(originalUrl);
   const { hostname } = url;
 
-  // Another request may already have solved it.
   if (hasClearanceCookie(hostname)) {
-    return true;
+    // Another request may have solved it after this one went out: retry with that.
+    if (clearanceCookies(buildCookies(hostname)) !== clearanceCookies(sentCookies)) {
+      return true;
+    }
+
+    // Challenged with this very clearance: the server no longer takes it (its signing
+    // key changed, say). Keeping it would wave every request through to the challenge
+    // page until the cookie expired, days later.
+    dropClearanceCookies(hostname);
   }
 
   // Coalesce concurrent solves for the same host onto one in-flight attempt.

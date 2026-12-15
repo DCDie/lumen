@@ -1,6 +1,9 @@
 import { t } from 'i18n/translate';
 import { reactNativeDownloads } from 'Modules/react-native-downloads';
 import { DownloadFileInterface, DownloadFilmInterface } from 'Type/DownloadFile.interface';
+import { FilmInterface } from 'Type/Film.interface';
+import { FilmVideoInterface } from 'Type/FilmVideo.interface';
+import { FilmVoiceInterface } from 'Type/FilmVoice.interface';
 import { storage } from 'Util/Storage';
 
 const TASK_IDS_KEY = 'taskIds';
@@ -92,6 +95,25 @@ export const TaskIdStorage = {
     TaskIdStorage.save(mapping);
   },
 
+  setExpectedBytes: (destination: string, bytes: number) => {
+    const mapping = TaskIdStorage.load();
+    const entry = mapping[destination];
+
+    if (!entry || !bytes || entry.bytesExpected === bytes) return;
+
+    mapping[destination] = { ...entry, bytesExpected: bytes };
+    TaskIdStorage.save(mapping);
+  },
+
+  /** `setComplete` for a task re-attached after a restart, which is known by id only. */
+  setCompleteById: (id: string) => {
+    const entry = Object.values(TaskIdStorage.load()).find((item) => item.id === id);
+
+    if (entry) {
+      TaskIdStorage.setComplete(entry.destination);
+    }
+  },
+
   clear: (url: string) => {
     const mapping = TaskIdStorage.load();
     delete mapping[url];
@@ -112,6 +134,35 @@ export const hasDownloadedVideo = ({ film }: DownloadFilmInterface): boolean => 
       (season) => season.episodes.some((episode) => (episode.video?.streams.length ?? 0) > 0)
     )
 );
+
+/**
+ * The downloaded video of an episode (or of the film itself, without `episodeId`) in one
+ * voice - another voice is another soundtrack, so it does not count - and that voice the
+ * way the offline player expects it.
+ */
+export const findDownloadedVideo = (
+  downloadedFilm: FilmInterface | null | undefined,
+  voiceId: string | undefined,
+  seasonId?: string,
+  episodeId?: string
+): { video: FilmVideoInterface, voice: FilmVoiceInterface } | null => {
+  const voice = downloadedFilm?.voices.find(({ id }) => id === voiceId);
+
+  if (!voice) {
+    return null;
+  }
+
+  const video = episodeId
+    ? voice.seasons?.find((season) => season.seasonId === seasonId)?.episodes
+      .find((episode) => episode.episodeId === episodeId)?.video
+    : voice.video;
+
+  if (!video?.streams.length) {
+    return null;
+  }
+
+  return { video, voice: episodeId ? { ...voice, lastSeasonId: seasonId, lastEpisodeId: episodeId } : voice };
+};
 
 /**
  * Extension of the file a url points at, without its query string.

@@ -70,6 +70,10 @@ export const componentStyles = ({ scale, colors, text }: Theme) => ({
   episodeDownloadSelected: {
     backgroundColor: colors.secondary,
   },
+  downloadActions: {
+    flexDirection: 'row',
+    gap: scale(12),
+  },
   downloadBtn: {
     marginBottom: scale(12),
     backgroundColor: colors.backgroundLighter,

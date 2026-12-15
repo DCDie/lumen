@@ -30,6 +30,7 @@ import {
   BOOKMARKS_SCREEN,
   BOOKMARKS_TAB,
   DOWNLOADS_SCREEN,
+  DOWNLOADS_TAB,
   HOME_SCREEN,
   HOME_TAB,
   NOTIFICATIONS_SCREEN,
@@ -131,6 +132,18 @@ const renderTVTabs = (theme: Theme, isLocalLibrary: boolean) => {
           tabBarIcon: FolderHeart,
         } }
       />
+      { /* in local mode the downloads already sit at the top, in place of the account */ }
+      { !isLocalLibrary && (
+        <Tab.Screen
+          key={ DOWNLOADS_TAB }
+          name={ DOWNLOADS_TAB }
+          component={ DownloadsScreen }
+          options={ {
+            tabBarLabel: t('Downloads'),
+            tabBarIcon: Download,
+          } }
+        />
+      ) }
       <Tab.Screen
         key={ SETTINGS_SCREEN }
         name={ SETTINGS_SCREEN }

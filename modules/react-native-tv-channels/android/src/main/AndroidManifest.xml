@@ -30,6 +30,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </receiver>
+
+        <!-- Card details on demand for the CinemaHome launcher; answers same-key callers only. -->
+        <provider
+            android:name="expo.modules.tvchannels.TvDetailsProvider"
+            android:authorities="${applicationId}.tvdetails"
+            android:exported="true" />
     </application>
 
 </manifest>

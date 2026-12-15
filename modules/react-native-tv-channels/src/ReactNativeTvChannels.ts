@@ -17,6 +17,10 @@ export interface TvProgramSpec {
   releaseDate?: string;
   genre?: string;
   live?: boolean;
+  /** Stored as the program's long description. */
+  longDescription?: string;
+  /** Free-form JSON for launchers that read it, stored as the program's internal provider data. */
+  details?: string;
 }
 
 export interface TvChannelSpec {
@@ -107,6 +111,24 @@ class ReactNativeTvChannels {
 
   cancelBackgroundSync(): Promise<boolean> {
     return ReactNativeTvChannelsModule.cancelBackgroundSync();
+  }
+
+  /**
+   * Stores card details on every program opening `intentUri` and answers the launcher
+   * waiting for them in `TvDetailsProvider`. An empty `details` only ends that wait.
+   */
+  publishProgramDetails(intentUri: string, details: string, longDescription?: string): Promise<void> {
+    return ReactNativeTvChannelsModule.publishProgramDetails(intentUri, details, longDescription ?? null);
+  }
+
+  /** Adds programs after the channel's current ones, skipping known ones; resolves to how many were added. */
+  appendPrograms(providerId: string, programs: TvProgramSpec[]): Promise<number> {
+    return ReactNativeTvChannelsModule.appendPrograms(providerId, programs);
+  }
+
+  /** Answers a launcher request other than card details (see `TvDetailsProvider`). */
+  publishResult(key: string, value: string): void {
+    ReactNativeTvChannelsModule.publishResult(key, value);
   }
 }
 

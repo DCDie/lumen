@@ -22,6 +22,8 @@ export interface FilmScreenComponentProps {
   bookmarksOverlayRef: RefObject<ThemedOverlayRef | null>;
   descriptionOverlayRef: RefObject<ThemedOverlayRef | null>;
   playerVideoDownloaderOverlayRef: RefObject<PlayerVideoSelectorRef | null>;
+  downloadedVideoSelectorOverlayRef: RefObject<PlayerVideoSelectorRef | null>;
+  downloadedFilm: FilmInterface | null;
   isDeepLink: boolean;
   ratingOverlayRef: RefObject<ThemedOverlayRef | null>;
   shouldDisplayContinueWatching: boolean;
@@ -38,6 +40,8 @@ export interface FilmScreenComponentProps {
   handleShare: () => void;
   openBookmarks: () => void;
   openVideoDownloader: () => void;
+  openDownloaded: () => void;
+  handleDownloadedVideoSelect: (video: FilmVideoInterface, voice: FilmVoiceInterface, quality?: string) => void;
   handleDownloadSelect: (links: DownloadLinkInterface[]) => void;
   openTrailerOverlay: () => void;
   handleRatingSelect: (rating: number) => void;

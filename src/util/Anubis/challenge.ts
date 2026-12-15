@@ -102,3 +102,18 @@ export function solvePow(randomData: string, difficulty: number): PowSolution {
     }
   }
 }
+
+// The clearance part of a Cookie header (anubis cookies other than the verification
+// one), sorted, so two headers can be compared for "same clearance".
+export function clearanceCookies(cookieHeader: string): string {
+  return cookieHeader
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => {
+      const name = part.split('=')[0];
+
+      return name.includes('anubis') && !name.includes('verification');
+    })
+    .sort()
+    .join('; ');
+}

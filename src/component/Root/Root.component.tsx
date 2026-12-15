@@ -19,6 +19,7 @@ import { useVolumeNormalization } from 'Hooks/useVolumeNormalization';
 import { ReactNode, useEffect } from 'react';
 import NotificationStore from 'Store/Notification.store';
 import { Installer } from 'Util/App/installer';
+import { TaskIdStorage } from 'Util/Download';
 import { runAfterStartup } from 'Util/Startup';
 
 export const Root = ({ children }: { children: ReactNode }) => {
@@ -97,6 +98,8 @@ export const Root = ({ children }: { children: ReactNode }) => {
       tasks.forEach(task => {
         task
           .done(() => {
+            // the handler that would have marked it playable died with the previous process
+            TaskIdStorage.setCompleteById(task.id);
             completeHandler(task.id);
           })
           .error(({ error }) => {
